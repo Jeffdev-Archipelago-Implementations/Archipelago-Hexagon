@@ -245,6 +245,7 @@ class SuperHexagonContext(CommonContext):
         self.death_hook_installed: bool = False
         self.stage_complete_patched: bool = False
         self.game_complete_started: bool = False  # banner and ending set up for the goal run
+        self.prev_goal_time: Optional[float] = None
         self.kill_flag_set: bool = False
         self.was_dying: bool = False
         self.game_object_addr = None
@@ -557,9 +558,18 @@ class SuperHexagonContext(CommonContext):
 
     def goal_time_passed_this_run(self) -> bool:
         """In a run on the goal level and past the goal time."""
-        return (self.read_game_state() == 0
-                and LEVELS[self.read_current_level()] == self.goal_level
-                and self.read_current_time() / FRAMES_PER_SECOND >= self.slot_data.get("goal_time", 60))
+        if self.read_game_state() == 0 and LEVELS[self.read_current_level()] == self.goal_level:
+            current_time = self.read_current_time()
+            # The stupid game jumps the timer on hyper levels so this is a failsafe for that if it jumps by more than a second
+            if self.prev_goal_time is None or current_time >= self.prev_goal_time + FRAMES_PER_SECOND:
+                self.prev_goal_time = current_time
+                return False
+            
+            self.prev_goal_time = current_time
+            return (current_time / FRAMES_PER_SECOND >= self.slot_data.get("goal_time", 60))
+        else:
+            self.prev_goal_time = None 
+            return False
 
     def set_kill_flag(self, on: bool) -> None:
         self._write_code(self.mem.process_base.lpBaseOfDll + DEATH_KILL_FLAG_ADDR, struct.pack("<I", int(on)))
